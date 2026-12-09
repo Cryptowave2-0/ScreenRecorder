@@ -18,7 +18,7 @@ namespace ScreenRecord
         public override string Author => "planet_edit";
         public override string MinimumGameVersionNecessary => "1.5.10.2";
         public override string ModVersion => "1.0.0";
-        public override string Description => "";
+        public override string Description => "Record SFS gameplay to video with FFmpeg, configurable capture options, and optional flight telemetry.";
         public override string IconLink => null;
         public override Action LoadKeybindings => null;
 
