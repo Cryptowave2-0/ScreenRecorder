@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Threading.Tasks;
 using SFS;
@@ -45,6 +46,11 @@ namespace ScreenRecord
         ThrustBase[] telemetryThrusters;
         ResourceModule[] telemetryResources;
         float nextTelemetryModuleRefresh;
+        MethodInfo telemetryThrustMethod;
+        PropertyInfo telemetryThrustProperty;
+        bool telemetryThrustApiResolved;
+        bool telemetryThrustApiFailed;
+        bool telemetryThrustWarningLogged;
 
         // ------------------------------------------------------------------ public API
 
@@ -365,7 +371,7 @@ namespace ScreenRecord
             foreach (ThrustBase tb in telemetryThrusters)
             {
                 if (tb != null && tb.ThrottleOut.Value != 0f && tb.isActiveAndEnabled)
-                    thrust += tb.GetThrustForce().magnitude;
+                    thrust += GetThrustMagnitude(tb);
             }
 
             double altitude = r.location.Value.Radius - r.location.planet.Value.Radius;
@@ -413,6 +419,48 @@ namespace ScreenRecord
             csv.Write(fuelCapacity.ToString("R", ci));
             csv.Write(',');
             csv.WriteLine(fuelTankCount.ToString(ci));
+        }
+
+        float GetThrustMagnitude(ThrustBase thruster)
+        {
+            if (telemetryThrustApiFailed) return 0f;
+
+            if (!telemetryThrustApiResolved)
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                Type type = thruster.GetType();
+                telemetryThrustMethod = type.GetMethod("GetThrustForce", flags, null, Type.EmptyTypes, null)
+                    ?? type.GetMethod("GetThrust", flags, null, Type.EmptyTypes, null);
+                if (telemetryThrustMethod == null)
+                {
+                    telemetryThrustProperty = type.GetProperty("Thrust", flags);
+                    if (telemetryThrustProperty != null && telemetryThrustProperty.GetIndexParameters().Length != 0)
+                        telemetryThrustProperty = null;
+                }
+                telemetryThrustApiResolved = true;
+            }
+
+            try
+            {
+                object value = telemetryThrustMethod != null
+                    ? telemetryThrustMethod.Invoke(thruster, null)
+                    : (telemetryThrustProperty != null ? telemetryThrustProperty.GetValue(thruster, null) : null);
+
+                if (value is Vector2) return ((Vector2)value).magnitude;
+                if (value != null) return Convert.ToSingle(value, CultureInfo.InvariantCulture);
+                throw new MissingMemberException("No supported thrust measurement API was found.");
+            }
+            catch (Exception e)
+            {
+                telemetryThrustApiFailed = true;
+                if (!telemetryThrustWarningLogged)
+                {
+                    Exception cause = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
+                    Debug.LogWarning("[ScreenRecord] Could not read thrust telemetry: " + cause.Message);
+                    telemetryThrustWarningLogged = true;
+                }
+                return 0f;
+            }
         }
 
         // ------------------------------------------------------------------ helpers

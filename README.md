@@ -3,7 +3,7 @@
 
 
 ## Requirements and Dependencies
-- SFS v1.6.00.16 on PC 
+- SFS v1.5.10.2 or newer on PC
 - FFmpeg available on `PATH`, or its executable path set as `ffmpegPath` in `settings.json`
 
 FFmpeg detection works with native Windows, macOS, and Linux executables. On Linux (including Arch)
@@ -22,7 +22,7 @@ use the full path to `ffmpeg.exe` if it is not on `PATH`. The in-mod download op
 - **Queue buffers** controls how many encoded frames can be buffered (3-16). Larger values can absorb short encoder slowdowns, at the cost of memory.
 - Telemetry can be disabled. When enabled, `telemetry.csv` includes frame timing, rocket mass, thrust, altitude, velocity, aggregate fuel mass/capacity, and fuel tank count.
 
-Updates use the game's built-in mod updater. Publish a GitHub release with the built DLL attached as `ScreenRecord.dll`; the updater checks the release hash, prompts before installing, and offers to restart the game when the update is complete.
+Install updates by replacing `ScreenRecord.dll` in the mod folder with the DLL from the latest release.
 
 ## Installation
 

@@ -1,14 +1,11 @@
 using System;
-using System.Collections.Generic;
 using ModLoader;
-using SFS.IO;
-using UITools;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace ScreenRecord
 {
-    public class Entrypoint : Mod, IUpdatableMod
+    public class Entrypoint : Mod
     {
         public static Entrypoint Instance { get; private set; }
         public Entrypoint()
@@ -19,25 +16,11 @@ namespace ScreenRecord
         public override string ModNameID => "ScreenRecord";
         public override string DisplayName => "ScreenRecord";
         public override string Author => "planet_edit";
-        public override string MinimumGameVersionNecessary => "1.6.00.16";
+        public override string MinimumGameVersionNecessary => "1.5.10.2";
         public override string ModVersion => "1.0.0";
         public override string Description => "";
         public override string IconLink => null;
         public override Action LoadKeybindings => null;
-
-        public Dictionary<string, IFile> UpdatableFiles
-        {
-            get
-            {
-                return new Dictionary<string, IFile>
-                {
-                    {
-                        "https://github.com/Cryptowave2-0/ScreenRecorder/releases/latest/download/ScreenRecord.dll",
-                        new DefaultFolder(ModFolder, null).GetFile("ScreenRecord.dll")
-                    }
-                };
-            }
-        }
 
         public static string ModFolderPath;
         static Recorder recorder;
