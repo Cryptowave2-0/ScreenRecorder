@@ -2,6 +2,9 @@
 
 ScreenRecord is a code mod for Spaceflight Simulator (SFS) on PC that records gameplay to video using FFmpeg. Choose between a clean in-game capture and a capture of the screen as displayed, configure the video output and encoder, and optionally save flight telemetry alongside each recording.
 
+> [!CAUTION]
+> **AI-Generated / Vibe-Coded Project:** Built primarily via AI prompting. Expect rough edges, unoptimized logic, and potential security gaps. Do not deploy to production or expose to sensitive data without manual review.
+
 ## Requirements
 
 - Spaceflight Simulator v1.5.10.2 or newer on PC
