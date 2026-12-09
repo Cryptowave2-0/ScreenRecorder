@@ -178,9 +178,12 @@ namespace ScreenRecord
             foreach (EncoderChoice e in all)
             {
                 string enc = Name(e);
+                string speedOptions = e == EncoderChoice.Nvenc ? "-preset p1"
+                    : (e == EncoderChoice.Qsv ? "-preset veryfast"
+                    : (e == EncoderChoice.Amf ? "-quality speed" : "-preset ultrafast"));
                 res[e] = RunQuick(ExePath,
                     "-hide_banner -loglevel error -f lavfi -i color=c=black:s=256x256:r=30 -frames:v 5 -vf format="
-                    + PixFmt(enc) + " -c:v " + enc + " -f null -");
+                    + PixFmt(enc) + " -c:v " + enc + " " + speedOptions + " -f null -");
             }
             lock (available)
             {
@@ -232,22 +235,54 @@ namespace ScreenRecord
 
         // Frames brutes RGBA sur stdin -> mkv. Le framerate d'entrée fixe les timestamps :
         // peu importe la vitesse réelle du jeu, la vidéo est à fps constant.
-        public static string BuildArgs(EncoderChoice encoder, int w, int h, int fps, QualityLevel q, bool flip, string outFile)
+        public static string BuildArgs(EncoderChoice encoder, int w, int h, int fps, QualityLevel q,
+            EncoderPreset preset, int bitrateMbps, bool flip, string outFile)
         {
             string enc = Name(encoder);
             string vf = (flip ? "vflip," : "") + "format=" + PixFmt(enc);
             string codec;
+            preset = (EncoderPreset)Math.Max(0, Math.Min(2, (int)preset));
 
             if (encoder == EncoderChoice.X264)
             {
                 int crf = q == QualityLevel.Low ? 26 : (q == QualityLevel.Medium ? 21 : 17);
-                codec = "-c:v libx264 -preset ultrafast -crf " + crf;
+                string x264Preset = preset == EncoderPreset.Fastest ? "ultrafast"
+                    : (preset == EncoderPreset.Balanced ? "superfast" : "veryfast");
+                codec = "-c:v libx264 -preset " + x264Preset;
+                if (bitrateMbps > 0)
+                {
+                    long bitrate = bitrateMbps * 1000000L;
+                    codec += " -b:v " + bitrate + " -maxrate " + bitrate + " -bufsize " + (bitrate * 2);
+                }
+                else
+                {
+                    codec += " -crf " + crf;
+                }
             }
             else
             {
                 double bpp = q == QualityLevel.Low ? 0.05 : (q == QualityLevel.Medium ? 0.09 : 0.14);
-                long bitrate = (long)(w * (double)h * fps * bpp);
-                codec = "-c:v " + enc + " -b:v " + bitrate;
+                long bitrate = bitrateMbps > 0
+                    ? bitrateMbps * 1000000L
+                    : (long)(w * (double)h * fps * bpp);
+                if (encoder == EncoderChoice.Nvenc)
+                {
+                    string nvencPreset = preset == EncoderPreset.Fastest ? "p1"
+                        : (preset == EncoderPreset.Balanced ? "p4" : "p7");
+                    codec = "-c:v " + enc + " -preset " + nvencPreset + " -b:v " + bitrate;
+                }
+                else if (encoder == EncoderChoice.Qsv)
+                {
+                    string qsvPreset = preset == EncoderPreset.Fastest ? "veryfast"
+                        : (preset == EncoderPreset.Balanced ? "medium" : "slow");
+                    codec = "-c:v " + enc + " -preset " + qsvPreset + " -b:v " + bitrate;
+                }
+                else
+                {
+                    string amfQuality = preset == EncoderPreset.Fastest ? "speed"
+                        : (preset == EncoderPreset.Balanced ? "balanced" : "quality");
+                    codec = "-c:v " + enc + " -quality " + amfQuality + " -b:v " + bitrate;
+                }
             }
 
             return "-y -hide_banner -loglevel warning"

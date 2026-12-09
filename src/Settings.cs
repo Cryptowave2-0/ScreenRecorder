@@ -6,6 +6,7 @@ namespace ScreenRecord
 {
     public enum EncoderChoice { Auto = 0, X264 = 1, Nvenc = 2, Qsv = 3, Amf = 4 }
     public enum QualityLevel { Low = 0, Medium = 1, High = 2 }
+    public enum EncoderPreset { Fastest = 0, Balanced = 1, BetterCompression = 2 }
 
     [Serializable]
     public class SettingsData
@@ -14,6 +15,10 @@ namespace ScreenRecord
         public int fps = 60;
         public int encoder = 0;           // EncoderChoice
         public int quality = 1;           // QualityLevel
+        public int encoderPreset = 0;     // EncoderPreset
+        public int bitrateMbps = 0;       // 0 = automatic
+        public int queueFrames = 16;
+        public bool telemetry = true;
         public bool showBackground = true;
         public bool showTerrain = true;
         public bool showRockets = true;
@@ -38,8 +43,9 @@ namespace ScreenRecord
             {
                 if (File.Exists(FilePath))
                 {
-                    SettingsData d = JsonUtility.FromJson<SettingsData>(File.ReadAllText(FilePath));
-                    if (d != null) Data = d;
+                    SettingsData d = new SettingsData();
+                    JsonUtility.FromJsonOverwrite(File.ReadAllText(FilePath), d);
+                    Data = d;
                 }
             }
             catch (Exception e)

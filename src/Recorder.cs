@@ -41,6 +41,10 @@ namespace ScreenRecord
         RenderTexture rt, rtScreen;
         VideoWriter writer;
         StreamWriter csv;
+        Rocket telemetryRocket;
+        ThrustBase[] telemetryThrusters;
+        ResourceModule[] telemetryResources;
+        float nextTelemetryModuleRefresh;
 
         // ------------------------------------------------------------------ public API
 
@@ -104,9 +108,11 @@ namespace ScreenRecord
             catch (Exception e) { error = "Cannot create output folder: " + e.Message; return false; }
 
             string videoPath = System.IO.Path.Combine(folder, "video.mkv");
-            string args = Ffmpeg.BuildArgs(enc, outW, outH, fps, (QualityLevel)s.quality, flip, videoPath);
+            string args = Ffmpeg.BuildArgs(enc, outW, outH, fps, (QualityLevel)s.quality,
+                (EncoderPreset)s.encoderPreset, Mathf.Clamp(s.bitrateMbps, 0, 100), flip, videoPath);
             int frameBytes = outW * outH * 4;
-            int capacity = Mathf.Clamp((256 * 1024 * 1024) / frameBytes, 3, 16);
+            int maxQueueFrames = Mathf.Clamp(s.queueFrames, 3, 16);
+            int capacity = Mathf.Clamp((256 * 1024 * 1024) / frameBytes, 3, maxQueueFrames);
 
             try
             {
@@ -119,15 +125,18 @@ namespace ScreenRecord
                 return false;
             }
 
-            try
+            csv = null;
+            if (s.telemetry)
             {
-                csv = new StreamWriter(System.IO.Path.Combine(folder, "telemetry.csv"), false, new UTF8Encoding(false), 65536);
-                csv.WriteLine("frame,time_s,mass,thrust_sum,altitude,rotation_deg,rb2d_vx,rb2d_vy");
-            }
-            catch (Exception e)
-            {
-                csv = null;
-                Debug.LogWarning("[ScreenRecord] Telemetry CSV disabled: " + e.Message);
+                try
+                {
+                    csv = new StreamWriter(System.IO.Path.Combine(folder, "telemetry.csv"), false, new UTF8Encoding(false), 65536);
+                    csv.WriteLine("frame,time_s,mass,thrust_sum,altitude,rotation_deg,rb2d_vx,rb2d_vy,fuel_mass_kg,fuel_capacity_kg,fuel_tank_count");
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning("[ScreenRecord] Telemetry CSV disabled: " + e.Message);
+                }
             }
 
             rt = new RenderTexture(outW, outH, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
@@ -334,22 +343,54 @@ namespace ScreenRecord
             try { r = PlayerController.main.player.Value as Rocket; } catch { }
             if (r == null)
             {
+                telemetryRocket = null;
+                telemetryThrusters = null;
+                telemetryResources = null;
                 csv.Write(frame.ToString(ci));
                 csv.Write(',');
                 csv.Write(t.ToString("F4", ci));
-                csv.WriteLine(",,,,,,");
+                csv.WriteLine(",,,,,,,,,");
                 return;
             }
 
-            float thrust = 0f;
-            foreach (ThrustBase tb in r.partHolder.GetModules<ThrustBase>())
+            if (r != telemetryRocket || Time.unscaledTime >= nextTelemetryModuleRefresh)
             {
-                if (tb.ThrottleOut.Value != 0f && tb.isActiveAndEnabled)
+                telemetryRocket = r;
+                telemetryThrusters = r.partHolder.GetModules<ThrustBase>();
+                telemetryResources = r.partHolder.GetModules<ResourceModule>();
+                nextTelemetryModuleRefresh = Time.unscaledTime + 2f;
+            }
+
+            float thrust = 0f;
+            foreach (ThrustBase tb in telemetryThrusters)
+            {
+                if (tb != null && tb.ThrottleOut.Value != 0f && tb.isActiveAndEnabled)
                     thrust += tb.GetThrustForce().magnitude;
             }
 
             double altitude = r.location.Value.Radius - r.location.planet.Value.Radius;
             Vector2 v = r.rb2d.linearVelocity;
+            double fuelMass = 0d;
+            double fuelCapacity = 0d;
+            int fuelTankCount = 0;
+            foreach (ResourceModule resource in telemetryResources)
+            {
+                if (resource == null || resource.resourceType == null
+                    || resource.resourceType.name.IndexOf("fuel", StringComparison.OrdinalIgnoreCase) < 0)
+                    continue;
+
+                if (resource.parent == null)
+                {
+                    fuelMass += resource.ResourceAmount * resource.resourceType.resourceMass;
+                    fuelCapacity += resource.TotalResourceCapacity * resource.resourceType.resourceMass;
+                    if (resource.children == null || resource.children.Count == 0)
+                        fuelTankCount++;
+                }
+                else if (resource.children == null || resource.children.Count == 0)
+                {
+                    fuelTankCount++;
+                }
+            }
 
             csv.Write(frame.ToString(ci));
             csv.Write(',');
@@ -365,7 +406,13 @@ namespace ScreenRecord
             csv.Write(',');
             csv.Write(v.x.ToString("R", ci));
             csv.Write(',');
-            csv.WriteLine(v.y.ToString("R", ci));
+            csv.Write(v.y.ToString("R", ci));
+            csv.Write(',');
+            csv.Write(fuelMass.ToString("R", ci));
+            csv.Write(',');
+            csv.Write(fuelCapacity.ToString("R", ci));
+            csv.Write(',');
+            csv.WriteLine(fuelTankCount.ToString(ci));
         }
 
         // ------------------------------------------------------------------ helpers
@@ -375,6 +422,10 @@ namespace ScreenRecord
             if (recCam != null) { Object.Destroy(recCam.gameObject); recCam = null; }
             if (rt != null) { rt.Release(); Object.Destroy(rt); rt = null; }
             if (rtScreen != null) { rtScreen.Release(); Object.Destroy(rtScreen); rtScreen = null; }
+            telemetryRocket = null;
+            telemetryThrusters = null;
+            telemetryResources = null;
+            nextTelemetryModuleRefresh = 0f;
             filter.Clear();
         }
 
